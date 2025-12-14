@@ -26,11 +26,11 @@
 
 - [📖 项目简介 (Introduction)](#-项目简介-introduction)
 - [✨ 核心特性 (Features)](#-核心特性-features)
-- [🛠️ 安装指南 (Installation)](#-安装指南-installation)
+- [🛠️ 安装指南 (Installation)](#%EF%B8%8F-安装指南-installation)
 - [🚀 服务部署 (Service Deployment)](#-服务部署-service-deployment)
 - [🔌 API 接口 (API Usage)](#-api-接口-api-usage)
 - [💻 Web 前端 (Web Frontend)](#-web-前端-web-frontend)
-- [⚠️ 免责声明 (Disclaimer)](#-免责声明-disclaimer)
+- [⚠️ 免责声明 (Disclaimer)](#%EF%B8%8F-免责声明-disclaimer)
 - [📄 开源协议 (License)](#-开源协议-license)
 
 ## 📖 项目简介 (Introduction)
