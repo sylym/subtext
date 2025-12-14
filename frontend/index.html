@@ -1,0 +1,801 @@
+<!--
+Copyright (c) 2025 The SubText Project Contributors
+SubText is licensed under Mulan PubL v2.
+You can use this software according to the terms and conditions of the Mulan PubL v2.
+You may obtain a copy of Mulan PubL v2 at:
+         http://license.coscl.org.cn/MulanPubL-2.0
+THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+See the Mulan PubL v2 for more details.
+-->
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SubText - LLM Steganography</title>
+    <link rel="icon" href="favicon.svg" sizes="any" type="image/svg+xml">
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* Only hide overflow on large screens where we have the split layout */
+        @media (min-width: 1024px) {
+            body { overflow: hidden; }
+        }
+
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* 自定义滚动条 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; }
+
+        /* 动画与过渡 */
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+        /* 光标闪烁 */
+        .cursor-blink::after {
+            content: '▋';
+            display: inline-block;
+            animation: blink 1s step-end infinite;
+            color: #6366f1;
+            margin-left: 2px;
+            vertical-align: text-bottom;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        /* 输入框聚焦时的微动效 */
+        .input-group { transition: transform 0.2s; }
+        .input-group:focus-within { transform: translateY(-1px); }
+    </style>
+</head>
+<body class="lg:overflow-hidden overflow-y-auto">
+
+<div id="app" class="min-h-screen lg:h-screen flex flex-col text-slate-800">
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 h-14 flex-none z-50 sticky top-0 lg:static">
+        <div class="max-w-[1600px] mx-auto px-4 h-full flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-1.5 rounded-lg">
+                    <i data-lucide="shield-check" class="w-5 h-5"></i>
+                </div>
+                <h1 class="text-lg font-bold text-slate-900 tracking-tight">SubText <span class="text-slate-400 font-normal ml-1 text-xs">LLM Steganography</span></h1>
+            </div>
+
+            <div @click="checkHealth"
+                 class="flex items-center gap-2 px-3 py-1 bg-slate-50 border border-slate-200 rounded-full text-xs cursor-pointer hover:bg-slate-100 transition-colors"
+                 :title="statusText">
+                <div class="w-2.5 h-2.5 rounded-full transition-all duration-500" :class="statusColor"></div>
+                <span class="font-medium text-slate-600 hidden sm:inline">{{ statusText }}</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow p-4 md:p-6 overflow-visible lg:overflow-hidden">
+        <div class="max-w-[1600px] mx-auto h-auto lg:h-full grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- LEFT COLUMN: Inputs -->
+            <div class="lg:col-span-7 h-auto lg:h-full flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+
+                <!-- Tabs Header -->
+                <div class="flex border-b border-slate-100 bg-slate-50/50 p-1">
+                    <button @click="activeTab = 'encode'"
+                            :class="['flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-2',
+                            activeTab === 'encode' ? 'bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-700']">
+                        <i data-lucide="lock" class="w-4 h-4"></i> 加密模式
+                    </button>
+                    <button @click="activeTab = 'decode'"
+                            :class="['flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-2',
+                            activeTab === 'decode' ? 'bg-white text-emerald-600 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-700']">
+                        <i data-lucide="unlock" class="w-4 h-4"></i> 解密模式
+                    </button>
+                </div>
+
+                <!-- Input Form Container -->
+                <div class="flex-1 flex flex-col p-5 overflow-visible lg:overflow-y-auto min-h-0 relative">
+
+                    <!-- ENCODE FORM TAB -->
+                    <div v-show="activeTab === 'encode'" class="flex flex-col h-full gap-4 animate-fade-in">
+                        <!-- 1. Secret Text -->
+                        <div class="flex flex-col flex-1 min-h-[160px] input-group">
+                            <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-2">
+                                <i data-lucide="message-square" class="w-3.5 h-3.5 text-indigo-500"></i> 1. 秘密文本
+                            </label>
+                            <div class="relative flex-1">
+                                <textarea v-model="encodeForm.secretText"
+                                          class="w-full h-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all outline-none resize-none font-mono text-sm leading-relaxed"
+                                          placeholder="输入你想隐藏的秘密信息..."></textarea>
+                                <span :class="['absolute bottom-2 right-3 text-[10px] font-mono bg-slate-50/80 px-1 rounded transition-colors', encodeForm.secretText.length > maxSecretLength ? 'text-red-500 font-bold' : 'text-slate-400']">
+                                    {{ encodeForm.secretText.length }}/{{ maxSecretLength }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- 2. Cover Prompt -->
+                        <div class="flex-none input-group mt-2">
+                            <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-2">
+                                <i data-lucide="pen-tool" class="w-3.5 h-3.5 text-indigo-500"></i> 2. 掩护提示词
+                            </label>
+                            <div class="relative">
+                                <textarea v-model="encodeForm.coverPrompt"
+                                          rows="6"
+                                          class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all outline-none resize-none text-sm"
+                                          placeholder="例如：写一篇关于春天的散文..."></textarea>
+                                <span :class="['absolute bottom-2 right-3 text-[10px] font-mono transition-colors', encodeForm.coverPrompt.length > maxPromptLength ? 'text-red-500 font-bold' : 'text-slate-400']">
+                                    {{ encodeForm.coverPrompt.length }}/{{ maxPromptLength }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- 3. Password -->
+                        <div class="flex-none input-group">
+                            <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-2">
+                                <i data-lucide="key" class="w-3.5 h-3.5 text-indigo-500"></i> 3. 加密密码
+                            </label>
+                            <div class="relative">
+                                <input :type="showEncodePassword ? 'text' : 'password'" v-model="encodeForm.password"
+                                       placeholder="选填，请输入加密密码..."
+                                       class="w-full pl-4 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 outline-none text-sm font-mono placeholder:text-slate-400">
+                                <button @click="showEncodePassword = !showEncodePassword" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600">
+                                    <i :data-lucide="showEncodePassword ? 'eye-off' : 'eye'" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Config (OPTIMIZED UI) -->
+                        <div class="flex flex-col gap-3">
+                            <div class="flex items-center gap-2 px-1">
+                                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">生成配置</span>
+                                <div class="h-px bg-slate-100 flex-1"></div>
+                            </div>
+
+                            <div class="bg-slate-50 border border-slate-200 p-2 rounded-xl flex flex-col justify-center gap-1.5 group hover:border-indigo-200 transition-colors">
+                                <div v-if="showStrategyHelp && !isHoverSupported" @click.stop="showStrategyHelp = false" class="fixed inset-0 z-10 bg-transparent cursor-default"></div>
+
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <div class="text-xs font-semibold text-slate-600 flex items-center gap-1.5 whitespace-nowrap">
+                                        <i data-lucide="sliders" class="w-3.5 h-3.5 text-indigo-500"></i>
+                                        <span>隐写策略</span>
+                                    </div>
+                                    <div class="relative flex items-center justify-center w-4 h-4 cursor-pointer text-slate-300 hover:text-indigo-500 transition-colors flex-none"
+                                         @mouseenter="isHoverSupported && (showStrategyHelp = true)"
+                                         @mouseleave="isHoverSupported && (showStrategyHelp = false)"
+                                         @click.stop="!isHoverSupported && (showStrategyHelp = !showStrategyHelp)">
+                                        <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
+                                        <transition enter-active-class="transition ease-out duration-200" enter-from-class="opacity-0 translate-y-1" enter-to-class="opacity-100 translate-y-0" leave-active-class="transition ease-in duration-150" leave-from-class="opacity-100 translate-y-0" leave-to-class="opacity-0 translate-y-1">
+                                            <div v-show="showStrategyHelp" class="absolute bottom-full left-0 mb-2 w-48 p-3 bg-slate-800 text-white text-[11px] leading-relaxed rounded-lg shadow-xl pointer-events-none font-normal z-50">
+                                                <p class="mb-2"><strong class="text-indigo-300">高隐蔽性：</strong>文本自然流畅，抗检测能力强，但生成字数较多</p>
+                                                <div class="h-px bg-slate-600 mb-2"></div>
+                                                <p><strong class="text-indigo-300">高嵌入率：</strong>用更少的字隐藏更多信息，但用词可能稍显生硬</p>
+                                                <div class="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-800"></div>
+                                            </div>
+                                        </transition>
+                                    </div>
+                                </div>
+
+                                <div class="bg-slate-200/60 p-1 rounded-lg flex relative h-9">
+                                    <div class="absolute top-1 bottom-1 w-[calc(50%-4px)] bg-white rounded-md shadow-sm transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]"
+                                         :class="!encodeForm.autoAdg ? 'left-1' : 'left-[calc(50%+2px)]'">
+                                    </div>
+
+                                    <button @click="encodeForm.autoAdg = false"
+                                            class="flex-1 relative z-10 text-xs font-bold transition-colors duration-200 flex items-center justify-center gap-1.5 rounded-md"
+                                            :class="!encodeForm.autoAdg ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-600'">
+                                        <span>高隐蔽性</span>
+                                    </button>
+
+                                    <button @click="encodeForm.autoAdg = true"
+                                            class="flex-1 relative z-10 text-xs font-bold transition-colors duration-200 flex items-center justify-center gap-1.5 rounded-md"
+                                            :class="encodeForm.autoAdg ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-600'">
+                                        <span>高嵌入率</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="bg-slate-50 border border-slate-200 p-3 rounded-xl flex flex-col justify-between gap-3 hover:border-indigo-200 transition-colors cursor-pointer relative group"
+                                     @click="encodeForm.autoComplete = !encodeForm.autoComplete">
+
+                                    <div v-if="showCompleteHelp && !isHoverSupported" @click.stop="showCompleteHelp = false" class="fixed inset-0 z-10 bg-transparent cursor-default"></div>
+
+                                    <div class="flex items-start justify-between w-full relative z-20">
+                                        <div class="flex items-center gap-1.5 mt-0.5">
+                                            <span class="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+                                                <i data-lucide="wand-2" class="w-3.5 h-3.5 text-indigo-500"></i> 句尾补全
+                                            </span>
+                                            <div class="relative flex items-center justify-center w-4 h-4 cursor-pointer text-slate-300 hover:text-indigo-500 transition-colors"
+                                                 @mouseenter="isHoverSupported && (showCompleteHelp = true)"
+                                                 @mouseleave="isHoverSupported && (showCompleteHelp = false)"
+                                                 @click.stop="!isHoverSupported && (showCompleteHelp = !showCompleteHelp)">
+                                                <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
+                                                <transition enter-active-class="transition ease-out duration-200" enter-from-class="opacity-0 translate-y-1" enter-to-class="opacity-100 translate-y-0" leave-active-class="transition ease-in duration-150" leave-from-class="opacity-100 translate-y-0" leave-to-class="opacity-0 translate-y-1">
+                                                    <div v-show="showCompleteHelp" class="absolute bottom-full left-0 mb-2 w-48 p-3 bg-slate-800 text-white text-[11px] leading-relaxed rounded-lg shadow-xl pointer-events-none font-normal z-50">
+                                                        <p>若嵌入结束时句子未完，系统将尝试<strong class="text-indigo-300">自动补全</strong>。但受限于最大生成长度，极端情况下仍可能中断</p>
+                                                        <div class="absolute top-full left-3 -mt-1 border-4 border-transparent border-t-slate-800"></div>
+                                                    </div>
+                                                </transition>
+                                            </div>
+                                        </div>
+
+                                        <div class="relative w-9 h-5 rounded-full transition-colors duration-300 ease-in-out flex-none"
+                                             :class="encodeForm.autoComplete ? 'bg-indigo-500' : 'bg-slate-300'">
+                                            <div class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                                                 :class="encodeForm.autoComplete ? 'translate-x-4' : 'translate-x-0'"></div>
+                                        </div>
+                                    </div>
+                                    <span class="text-[10px] text-slate-400 leading-tight">避免生成结果在半句中断，确保文本通顺</span>
+                                </div>
+
+                                <div class="bg-slate-50 border border-slate-200 p-3 rounded-xl flex flex-col justify-between gap-3 hover:border-indigo-200 transition-colors cursor-pointer relative group"
+                                     @click="encodeForm.encodeMode = encodeForm.encodeMode === 0 ? 1 : 0">
+
+                                    <div v-if="showModeHelp && !isHoverSupported" @click.stop="showModeHelp = false" class="fixed inset-0 z-10 bg-transparent cursor-default"></div>
+
+                                    <div class="flex items-start justify-between w-full relative z-20">
+                                        <div class="flex items-center gap-1.5 mt-0.5">
+                                            <span class="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+                                                <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-500"></i> 免提示词
+                                            </span>
+                                            <div class="relative flex items-center justify-center w-4 h-4 cursor-pointer text-slate-300 hover:text-indigo-500 transition-colors"
+                                                 @mouseenter="isHoverSupported && (showModeHelp = true)"
+                                                 @mouseleave="isHoverSupported && (showModeHelp = false)"
+                                                 @click.stop="!isHoverSupported && (showModeHelp = !showModeHelp)">
+                                                <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
+                                                <transition enter-active-class="transition ease-out duration-200" enter-from-class="opacity-0 translate-y-1" enter-to-class="opacity-100 translate-y-0" leave-active-class="transition ease-in duration-150" leave-from-class="opacity-100 translate-y-0" leave-to-class="opacity-0 translate-y-1">
+                                                    <div v-show="showModeHelp" class="absolute bottom-full left-0 mb-2 w-48 p-3 bg-slate-800 text-white text-[11px] leading-relaxed rounded-lg shadow-xl pointer-events-none font-normal z-50">
+                                                        <p>⚠️ 注意：生成篇幅会显著增加。提示词必须<strong class="text-indigo-300">简短，避免复杂/固定要求</strong>，否则可能导致任务失败</p>
+                                                        <div class="absolute top-full right-3 sm:right-auto sm:left-3 -mt-1 border-4 border-transparent border-t-slate-800"></div>
+                                                    </div>
+                                                </transition>
+                                            </div>
+                                        </div>
+
+                                        <div class="relative w-9 h-5 rounded-full transition-colors duration-300 ease-in-out flex-none"
+                                             :class="encodeForm.encodeMode === 1 ? 'bg-indigo-500' : 'bg-slate-300'">
+                                            <div class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                                                 :class="encodeForm.encodeMode === 1 ? 'translate-x-4' : 'translate-x-0'"></div>
+                                        </div>
+                                    </div>
+                                    <span class="text-[10px] text-slate-400 leading-tight">解密时无需输入原始提示词</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Encode Buttons -->
+                        <div class="mt-2">
+                            <!-- ADDED border-2 border-transparent to match the Stop button's size -->
+                            <button
+                                    @click="handleEncode"
+                                    :disabled="encodeState.loading || !isServerRunning"
+                                    v-if="!encodeState.loading"
+                                    :class="['w-full py-3.5 border-2 border-transparent rounded-xl font-bold shadow-lg text-white transition-all transform active:scale-[0.98] flex justify-center items-center gap-2 tracking-wide',
+                                    !isServerRunning ? 'bg-slate-300 cursor-not-allowed shadow-none' : 'bg-gradient-to-r from-indigo-600 to-violet-600 hover:shadow-indigo-500/30']"
+                            >
+                                <i data-lucide="sparkles" class="w-5 h-5"></i>
+                                开始生成
+                            </button>
+
+                            <button
+                                    v-else
+                                    @click="stopGeneration('encode')"
+                                    class="w-full py-3.5 rounded-xl font-bold shadow-lg bg-white border-2 border-red-100 text-red-500 hover:bg-red-50 hover:border-red-200 transition-all active:scale-[0.98] flex justify-center items-center gap-2"
+                            >
+                                <i data-lucide="square" class="w-4 h-4 fill-current"></i>
+                                停止生成
+                            </button>
+                            <p v-if="!isServerRunning" class="text-xs text-red-500 text-center mt-2">无法连接到服务器</p>
+                        </div>
+                    </div>
+
+                    <!-- DECODE FORM TAB -->
+                    <div v-show="activeTab === 'decode'" class="flex flex-col h-full gap-4 animate-fade-in">
+                        <!-- 1. Stego Text -->
+                        <div class="flex flex-col flex-1 min-h-[160px] input-group">
+                            <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-2">
+                                <i data-lucide="file-text" class="w-3.5 h-3.5 text-emerald-500"></i> 1. 隐写文本
+                            </label>
+                            <div class="relative flex-1">
+                                <textarea v-model="decodeForm.stegoText"
+                                          class="w-full h-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all outline-none resize-none font-mono text-sm leading-relaxed"
+                                          placeholder="粘贴包含隐藏信息的完整文本..."></textarea>
+                                <span :class="['absolute bottom-2 right-3 text-[10px] font-mono bg-slate-50/80 px-1 rounded transition-colors', decodeForm.stegoText.length > maxModelLen ? 'text-red-500 font-bold' : 'text-slate-400']">
+                                    {{ decodeForm.stegoText.length }}/{{ maxModelLen }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- 2. Cover Prompt -->
+                        <div class="flex-none input-group mt-2">
+                            <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-2">
+                                <i data-lucide="pen-tool" class="w-3.5 h-3.5 text-emerald-500"></i> 2. 原始提示词
+                            </label>
+                            <div class="relative">
+                                <textarea v-model="decodeForm.coverPrompt"
+                                          rows="7"
+                                          class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all outline-none resize-none text-sm"
+                                          placeholder="选填，若为免提示词模式可留空..."></textarea>
+                                <span :class="['absolute bottom-2 right-3 text-[10px] font-mono transition-colors', decodeForm.coverPrompt.length > maxPromptLength ? 'text-red-500 font-bold' : 'text-slate-400']">
+                                    {{ decodeForm.coverPrompt.length }}/{{ maxPromptLength }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- 3. Password -->
+                        <div class="flex-none input-group">
+                            <label class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-2">
+                                <i data-lucide="key" class="w-3.5 h-3.5 text-emerald-500"></i> 3. 解密密码
+                            </label>
+                            <div class="relative">
+                                <input :type="showDecodePassword ? 'text' : 'password'" v-model="decodeForm.password"
+                                       placeholder="选填，请输入解密密码..."
+                                       class="w-full pl-4 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 outline-none text-sm font-mono placeholder:text-slate-400">
+                                <button @click="showDecodePassword = !showDecodePassword" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-emerald-600">
+                                    <i :data-lucide="showDecodePassword ? 'eye-off' : 'eye'" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Decode Buttons -->
+                        <div class="mt-2">
+                            <!-- ADDED border-2 border-transparent to match the Stop button's size -->
+                            <button
+                                    @click="handleDecode"
+                                    :disabled="decodeState.loading || !isServerRunning"
+                                    v-if="!decodeState.loading"
+                                    :class="['w-full py-3.5 border-2 border-transparent rounded-xl font-bold shadow-lg text-white transition-all transform active:scale-[0.98] flex justify-center items-center gap-2 tracking-wide',
+                                    !isServerRunning ? 'bg-slate-300 cursor-not-allowed shadow-none' : 'bg-gradient-to-r from-emerald-500 to-teal-600 hover:shadow-emerald-500/30']"
+                            >
+                                <i data-lucide="search" class="w-5 h-5"></i>
+                                开始解密
+                            </button>
+                            <button
+                                    v-else
+                                    @click="stopGeneration('decode')"
+                                    class="w-full py-3.5 rounded-xl font-bold shadow-lg bg-white border-2 border-red-100 text-red-500 hover:bg-red-50 hover:border-red-200 transition-all active:scale-[0.98] flex justify-center items-center gap-2"
+                            >
+                                <i data-lucide="square" class="w-4 h-4 fill-current"></i>
+                                停止解密
+                            </button>
+                            <p v-if="!isServerRunning" class="text-xs text-red-500 text-center mt-2">无法连接到服务器</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: Output (Original Logic: Separate Elements) -->
+            <div class="lg:col-span-5 h-[600px] lg:h-full flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden relative">
+
+                <!-- ENCODE OUTPUT -->
+                <div v-show="activeTab === 'encode'" class="flex flex-col h-full w-full">
+                    <!-- Header -->
+                    <div class="px-5 py-3 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 flex-none h-[60px]">
+                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <div class="w-2 h-2 rounded-full" :class="encodeState.loading ? 'bg-indigo-500 animate-pulse' : 'bg-slate-300'"></div>
+                            生成结果
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <span v-if="encodeState.result" class="text-xs font-medium text-slate-500 bg-white border border-slate-200 px-2 py-1 rounded-md shadow-sm font-mono">
+                                Len: {{ encodeState.result.length }}
+                            </span>
+                            <button v-if="encodeState.result" @click="copyToClipboard(encodeState.result)" class="p-2 hover:bg-white rounded-lg transition-all text-slate-400 hover:text-indigo-600" title="复制">
+                                <i data-lucide="copy" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Progress -->
+                    <div v-if="encodeState.loading" class="px-6 py-2 border-b border-slate-100 bg-white">
+                        <div class="flex justify-between items-end mb-1.5">
+                            <span class="text-sm font-bold font-mono text-indigo-600">
+                                <span v-if="encodeState.progress <= 0">排队中...</span>
+                                <span v-else>{{ encodeState.progress.toFixed(1) }}%</span>
+                            </span>
+                        </div>
+                        <div class="w-full bg-slate-100 rounded-full h-1 overflow-hidden">
+                            <div class="h-full rounded-full bg-indigo-500 transition-all duration-300 ease-out" :style="{ width: encodeState.progress + '%' }"></div>
+                        </div>
+                    </div>
+
+                    <!-- Output Area -->
+                    <div class="flex-grow relative bg-slate-50 flex flex-col overflow-hidden">
+                        <div v-if="!encodeState.result && !encodeState.loading && !encodeState.errorMsg" class="absolute inset-0 flex flex-col items-center justify-center text-slate-300 select-none">
+                            <i data-lucide="terminal" class="w-16 h-16 mb-4 opacity-50"></i>
+                            <p class="text-sm font-medium">任务开始后，内容将在此实时流式显示</p>
+                        </div>
+
+                        <div v-if="encodeState.errorMsg" class="absolute inset-0 flex flex-col items-center justify-center text-red-500 p-8 text-center bg-red-50/50 backdrop-blur-sm z-10">
+                            <div class="bg-white p-3 rounded-full shadow-sm mb-3"><i data-lucide="alert-triangle" class="w-6 h-6"></i></div>
+                            <p class="font-bold">任务失败</p>
+                            <p class="text-xs mt-1 opacity-80 max-w-xs break-words px-4">{{ encodeState.errorMsg }}</p>
+                            <button @click="resetError('encode')" class="mt-4 text-xs bg-white border border-red-200 px-3 py-1.5 rounded-md hover:bg-red-50 transition-colors">关闭</button>
+                        </div>
+
+                        <div v-show="encodeState.result || encodeState.loading"
+                             ref="encodeOutputRef"
+                             :class="['w-full h-full p-6 overflow-y-auto font-mono text-sm leading-relaxed text-slate-700 whitespace-pre-wrap outline-none custom-scrollbar', encodeState.loading ? 'cursor-blink' : '']">
+                            {{ encodeState.result }}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- DECODE OUTPUT -->
+                <div v-show="activeTab === 'decode'" class="flex flex-col h-full w-full">
+                    <!-- Header -->
+                    <div class="px-5 py-3 border-b border-slate-100 flex justify-between items-center bg-emerald-50/30 flex-none h-[60px]">
+                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <div class="w-2 h-2 rounded-full" :class="decodeState.loading ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'"></div>
+                            还原结果
+                        </h3>
+                        <button v-if="decodeState.result" @click="copyToClipboard(decodeState.result)" class="p-2 hover:bg-white rounded-lg transition-all text-slate-400 hover:text-emerald-600">
+                            <i data-lucide="copy" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Progress -->
+                    <div v-if="decodeState.loading" class="px-6 py-2 border-b border-slate-100 bg-white">
+                        <div class="flex justify-between items-end mb-1.5">
+                            <span class="text-sm font-bold font-mono text-emerald-600">
+                                <span v-if="decodeState.progress <= 0">排队中...</span>
+                                <span v-else>{{ decodeState.progress.toFixed(1) }}%</span>
+                            </span>
+                        </div>
+                        <div class="w-full bg-slate-100 rounded-full h-1 overflow-hidden">
+                            <div class="h-full rounded-full bg-emerald-500 transition-all duration-300 ease-out" :style="{ width: decodeState.progress + '%' }"></div>
+                        </div>
+                    </div>
+
+                    <!-- Output Area -->
+                    <div class="flex-grow relative bg-slate-50 p-6 overflow-y-auto custom-scrollbar">
+                        <div v-if="!decodeState.result && !decodeState.loading && !decodeState.errorMsg" class="absolute inset-0 flex flex-col items-center justify-center text-slate-300 pointer-events-none">
+                            <i data-lucide="file-lock-2" class="w-16 h-16 mb-4 opacity-50"></i>
+                            <p class="text-sm font-medium">等待解密任务...</p>
+                        </div>
+
+                        <div v-if="decodeState.errorMsg" class="absolute inset-0 flex flex-col items-center justify-center text-red-500 p-8 text-center bg-red-50/50 backdrop-blur-sm z-10">
+                            <i data-lucide="alert-circle" class="w-10 h-10 mb-2"></i>
+                            <p class="font-medium">解密失败</p>
+                            <p class="text-xs mt-1 opacity-80">{{ decodeState.errorMsg }}</p>
+                            <button @click="resetError('decode')" class="mt-4 text-xs bg-white border border-red-200 px-3 py-1.5 rounded-md hover:bg-red-50">关闭</button>
+                        </div>
+
+                        <div v-if="decodeState.result" class="bg-white border border-emerald-100 rounded-lg p-4 shadow-sm min-h-[100px]">
+                            <p class="text-slate-800 text-sm whitespace-pre-wrap break-all font-medium leading-relaxed">
+                                {{ decodeState.result }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Toast Notifications -->
+    <div class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none">
+        <transition-group name="fade">
+            <div v-for="toast in toasts" :key="toast.id"
+                 :class="['px-4 py-3 rounded-xl shadow-xl shadow-slate-200 border flex items-center gap-3 text-sm pointer-events-auto min-w-[300px] backdrop-blur-md transform transition-all',
+                toast.type === 'success' ? 'bg-slate-800/90 border-slate-700 text-white' : 'bg-red-500/90 border-red-500 text-white']">
+                <i :data-lucide="toast.type === 'success' ? 'check-circle' : 'x-circle'" class="w-5 h-5"></i>
+                {{ toast.message }}
+            </div>
+        </transition-group>
+    </div>
+</div>
+
+<script>
+    const { createApp, ref, reactive, onMounted, nextTick } = Vue;
+
+    createApp({
+        setup() {
+            // State
+            const apiBase = ref('api');
+            const activeTab = ref('encode');
+            const statusText = ref('Checking...');
+            const statusColor = ref('bg-slate-400');
+            const isServerRunning = ref(false);
+            const toasts = ref([]);
+            const encodeOutputRef = ref(null);
+
+            // Hover/Touch Detection state
+            const isHoverSupported = ref(true);
+            const showStrategyHelp = ref(false);
+            const showCompleteHelp = ref(false);
+            const showModeHelp = ref(false);
+
+            // Limit State
+            const maxSecretLength = ref(2000);
+            const maxPromptLength = ref(1000);
+            const maxPasswordLength = ref(100);
+            const maxModelLen = ref(35736);
+
+            const encodeState = reactive({
+                loading: false,
+                progress: 0.0,
+                result: '',
+                errorMsg: '',
+                abortController: null
+            });
+
+            const decodeState = reactive({
+                loading: false,
+                progress: 0.0,
+                result: '',
+                errorMsg: '',
+                abortController: null
+            });
+
+            const showEncodePassword = ref(false);
+            const showDecodePassword = ref(false);
+
+            const encodeForm = reactive({
+                secretText: '',
+                coverPrompt: '生成1000字的纯文本，主题是人工智能与艺术创作，禁止生成任何提示或标记。',
+                password: '',
+                autoAdg: true,
+                autoComplete: true,
+                encodeMode: 0
+            });
+
+            const decodeForm = reactive({
+                stegoText: '',
+                coverPrompt: '',
+                password: ''
+            });
+
+            const renderIcons = () => {
+                nextTick(() => {
+                    if (window.lucide) window.lucide.createIcons();
+                });
+            };
+
+            const showToast = (message, type = 'success') => {
+                const id = Date.now();
+                toasts.value.push({ id, message, type });
+                setTimeout(() => {
+                    toasts.value = toasts.value.filter(t => t.id !== id);
+                }, 3000);
+                renderIcons();
+            };
+
+            const copyToClipboard = async (text) => {
+                if (!text) return;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        showToast('已复制到剪贴板');
+                        return;
+                    } catch (err) {
+                        console.warn('Clipboard API failed', err);
+                    }
+                }
+                try {
+                    const textArea = document.createElement('textarea');
+                    textArea.value = text;
+                    textArea.style.position = 'fixed';
+                    textArea.style.left = '-9999px';
+                    document.body.appendChild(textArea);
+
+                    textArea.focus();
+                    textArea.select();
+
+                    const successful = document.execCommand('copy');
+                    document.body.removeChild(textArea);
+                    if (successful) showToast('已复制到剪贴板');
+                    else throw new Error('execCommand failed');
+                } catch (err) {
+                    showToast('复制失败，请手动复制', 'error');
+                }
+            };
+
+            const resetError = (type) => {
+                if (type === 'encode') encodeState.errorMsg = '';
+                if (type === 'decode') decodeState.errorMsg = '';
+            };
+
+            const checkHealth = async () => {
+                try {
+                    const res = await fetch(`${apiBase.value}/health`);
+                    const data = await res.json();
+
+                    if (data.s === 'r') {
+                        statusText.value = `Online (${data.a}/${data.c} tasks)`;
+                        statusColor.value = 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]';
+                        isServerRunning.value = true;
+
+                        if (data.l) maxSecretLength.value = data.l;
+                        if (data.p) maxPromptLength.value = data.p;
+                        if (data.w) maxPasswordLength.value = data.w;
+                        if (data.m) maxModelLen.value = data.m;
+
+                    } else {
+                        statusText.value = data.s || 'unknown status';
+                        statusColor.value = 'bg-yellow-500';
+                        isServerRunning.value = false;
+                    }
+                } catch (e) {
+                    statusText.value = 'Offline';
+                    statusColor.value = 'bg-red-500';
+                    isServerRunning.value = false;
+                }
+            };
+
+            const stopGeneration = (type) => {
+                const state = type === 'encode' ? encodeState : decodeState;
+                if (state.abortController) {
+                    state.abortController.abort();
+                    state.abortController = null;
+                    state.loading = false;
+                    showToast('已停止任务', 'error');
+                }
+            };
+
+            const scrollToBottom = () => {
+                if(encodeOutputRef.value) {
+                    encodeOutputRef.value.scrollTop = encodeOutputRef.value.scrollHeight;
+                }
+            };
+
+            const streamRequest = async (endpoint, payload, state) => {
+                state.loading = true;
+                state.progress = 0;
+                state.errorMsg = '';
+                state.result = '';
+
+                state.abortController = new AbortController();
+
+                try {
+                    const response = await fetch(`${apiBase.value}${endpoint}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                        signal: state.abortController.signal
+                    });
+
+                    if (!response.ok) {
+                        let errorDetail;
+                        try {
+                            const errData = await response.json();
+                            if (errData.detail) errorDetail = errData.detail;
+                        } catch(e) {}
+                        throw new Error(errorDetail || 'Request failed with status ' + response.status);
+                    }
+
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
+
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+
+                        const chunk = decoder.decode(value, { stream: true });
+                        buffer += chunk;
+
+                        const lines = buffer.split('\n\n');
+                        buffer = lines.pop();
+
+                        for (const line of lines) {
+                            if (line.startsWith('data: ')) {
+                                try {
+                                    const jsonStr = line.slice(6);
+                                    const data = JSON.parse(jsonStr);
+
+                                    switch (data.s) {
+                                        case 0: // Progress
+                                            state.progress = data.p;
+                                            break;
+
+                                        case 1: // Stream Content
+                                            if (data.c) {
+                                                state.result += data.c;
+                                                nextTick(scrollToBottom);
+                                            }
+                                            if (data.p) state.progress = data.p;
+                                            break;
+
+                                        case 2: // Finished
+                                            state.progress = 100;
+                                            if (data.r) state.result = data.r;
+                                            state.loading = false;
+                                            break;
+
+                                        case 3: // Error
+                                            throw new Error(data.d);
+                                    }
+
+                                } catch (parseErr) {
+                                    if (parseErr instanceof SyntaxError) {
+                                    } else if (parseErr.message) {
+                                        throw parseErr;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    showToast('任务完成');
+
+                } catch (e) {
+                    if (e.name === 'AbortError') {
+                        // handled by stopGeneration
+                    } else {
+                        state.errorMsg = e.message;
+                        showToast('操作失败', 'error');
+                        state.loading = false;
+                    }
+                } finally {
+                    state.abortController = null;
+                }
+            };
+
+            const handleEncode = async () => {
+                if (encodeForm.secretText.length > maxSecretLength.value) return showToast(`秘密文本超过限制 (${maxSecretLength.value}字)`, 'error');
+                if (encodeForm.coverPrompt.length > maxPromptLength.value) return showToast(`提示词超过限制 (${maxPromptLength.value}字)`, 'error');
+                if (encodeForm.password.length > maxPasswordLength.value) return showToast(`密码长度超过限制 (${maxPasswordLength.value}字)`, 'error');
+                if (!encodeForm.secretText || !encodeForm.coverPrompt) return showToast('请填写秘密文本和提示词', 'error');
+
+                await streamRequest('/v1/stego/encode', {
+                    secret_text: encodeForm.secretText,
+                    cover_prompt: encodeForm.coverPrompt,
+                    password: encodeForm.password,
+                    auto_adg_thresholds: encodeForm.autoAdg,
+                    auto_complete: encodeForm.autoComplete,
+                    encode_mode: encodeForm.encodeMode
+                }, encodeState);
+            };
+
+            const handleDecode = async () => {
+                if (decodeForm.stegoText.length > maxModelLen.value) return showToast(`隐写文本超过限制 (${maxModelLen.value}字)`, 'error');
+                if (decodeForm.coverPrompt.length > maxPromptLength.value) return showToast(`提示词超过限制 (${maxPromptLength.value}字)`, 'error');
+                if (decodeForm.password.length > maxPasswordLength.value) return showToast(`密码长度超过限制 (${maxPasswordLength.value}字)`, 'error');
+                if (!decodeForm.stegoText) return showToast('请填写隐写文本', 'error');
+
+                await streamRequest('/v1/stego/decode', {
+                    stego_text: decodeForm.stegoText,
+                    cover_prompt: decodeForm.coverPrompt,
+                    password: decodeForm.password
+                }, decodeState);
+            };
+
+            onMounted(() => {
+                isHoverSupported.value = window.matchMedia('(hover: hover)').matches;
+                window.matchMedia('(hover: hover)').addEventListener('change', (e) => {
+                    isHoverSupported.value = e.matches;
+                });
+
+                checkHealth();
+                renderIcons();
+                setInterval(checkHealth, 30000);
+            });
+
+            return {
+                apiBase, activeTab, statusText, statusColor, isServerRunning,
+                toasts, encodeOutputRef,
+                showStrategyHelp, showModeHelp, showCompleteHelp,
+                isHoverSupported,
+                maxSecretLength, maxPromptLength, maxPasswordLength, maxModelLen,
+                encodeForm, decodeForm,
+                encodeState, decodeState,
+                showEncodePassword, showDecodePassword,
+                checkHealth, handleEncode, handleDecode, stopGeneration,
+                copyToClipboard, resetError
+            };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>
